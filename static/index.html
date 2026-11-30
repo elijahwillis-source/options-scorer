@@ -57,6 +57,20 @@
   }
   .chip:hover { border-color: var(--accent); }
   .chip.active { background: var(--accent); border-color: var(--accent); color: white; }
+  details.backtest {
+    margin-top: 28px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px;
+  }
+  details.backtest summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
+  details.backtest[open] summary { color: var(--text); margin-bottom: 14px; }
+  #bf { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-top: 12px; }
+  .bt-summary { font-size: 13px; line-height: 1.6; margin-top: 14px; }
+  .bt-summary .big { font-size: 28px; font-weight: 700; color: var(--accent); }
+  .bt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 12px 0; }
+  .bt-stats div span { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; margin-bottom: 2px; }
+  table.bt-trades { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 12px; }
+  table.bt-trades th, table.bt-trades td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  table.bt-trades th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 10px; }
   .explain-btn {
     margin-top: 12px; background: transparent; border: 1px solid var(--border); color: var(--accent);
     border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -109,6 +123,33 @@
   </form>
 
   <div id="out"></div>
+
+  <details class="backtest">
+    <summary>Backtest this idea (synthetic, free data — not real option history)</summary>
+    <form id="bf">
+      <div>
+        <label>Type</label>
+        <select id="bt_type">
+          <option value="call">Call</option>
+          <option value="put">Put</option>
+        </select>
+      </div>
+      <div>
+        <label>% OTM</label>
+        <input id="bt_moneyness" type="number" value="10" min="0" max="50" step="1">
+      </div>
+      <div>
+        <label>Days to expiry</label>
+        <input id="bt_dte" type="number" value="30" min="1" max="365" step="1">
+      </div>
+      <div>
+        <label>Lookback (years)</label>
+        <input id="bt_lookback" type="number" value="3" min="1" max="10" step="1">
+      </div>
+      <button type="submit" id="bt_go">Run backtest</button>
+    </form>
+    <div id="bt_out"></div>
+  </details>
 </div>
 
 <script>
@@ -221,6 +262,63 @@ async function explainContract(i) {
   } catch (err) {
     box.innerHTML = `<div class="explain-box" style="color:#e06a6a">${err.message}</div>`;
   }
+}
+
+const bf = document.getElementById('bf');
+const btOut = document.getElementById('bt_out');
+bf.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btGo = document.getElementById('bt_go');
+  btGo.disabled = true;
+  btGo.textContent = 'Running...';
+  btOut.innerHTML = '<div class="empty">Pulling historical prices and simulating trades...</div>';
+
+  const params = new URLSearchParams({
+    ticker: tickerInput.value.trim().toUpperCase() || 'NVDA',
+    option_type: document.getElementById('bt_type').value,
+    moneyness_pct: (document.getElementById('bt_moneyness').value / 100).toString(),
+    dte: document.getElementById('bt_dte').value,
+    lookback_years: document.getElementById('bt_lookback').value,
+  });
+
+  try {
+    const res = await fetch('/api/backtest?' + params.toString());
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Backtest failed');
+    renderBacktest(data);
+  } catch (err) {
+    btOut.innerHTML = `<div class="error">${err.message}</div>`;
+  } finally {
+    btGo.disabled = false;
+    btGo.textContent = 'Run backtest';
+  }
+});
+
+function renderBacktest(d) {
+  const winColor = d.win_rate_pct >= 50 ? 'var(--good)' : '#e06a6a';
+  let html = `
+    <div class="disclaimer">${d.methodology}</div>
+    <div class="bt-summary">
+      <span class="big" style="color:${winColor}">${d.win_rate_pct}%</span> win rate across
+      <strong>${d.num_trades}</strong> simulated trades — ${d.ticker} ${d.option_type}s,
+      ${(d.moneyness_pct*100).toFixed(0)}% OTM, ${d.dte}d expiry, ${d.lookback_years}y lookback.
+    </div>
+    <div class="bt-stats">
+      <div><span>Avg P&L</span>${d.avg_pnl_pct}%</div>
+      <div><span>Median P&L</span>${d.median_pnl_pct}%</div>
+      <div><span>Best trade</span>${d.best_pnl_pct}%</div>
+      <div><span>Worst trade</span>${d.worst_pnl_pct}%</div>
+    </div>
+    <table class="bt-trades">
+      <thead><tr><th>Entry</th><th>Exit</th><th>Entry $</th><th>Strike</th><th>Exit $</th><th>Premium</th><th>P&L%</th></tr></thead>
+      <tbody>
+        ${d.trades.map(t => `<tr style="color:${t.win ? 'var(--good)' : '#e06a6a'}">
+          <td>${t.entry_date}</td><td>${t.exit_date}</td><td>$${t.entry_price}</td>
+          <td>$${t.strike}</td><td>$${t.exit_price}</td><td>$${t.premium}</td><td>${t.pnl_pct}%</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  btOut.innerHTML = html;
 }
 </script>
 </body>

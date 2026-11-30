@@ -28,5 +28,18 @@ def black_scholes_greeks(S: float, K: float, T: float, sigma: float, option_type
     return {"delta": delta, "gamma": gamma, "theta": theta, "vega": vega}
 
 
+def black_scholes_price(S: float, K: float, T: float, sigma: float, option_type: str, r: float = RISK_FREE_RATE) -> float:
+    if T <= 0 or sigma <= 0:
+        return max(S - K, 0.0) if option_type == "call" else max(K - S, 0.0)
+
+    sqrt_T = math.sqrt(T)
+    d1 = (math.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * sqrt_T)
+    d2 = d1 - sigma * sqrt_T
+
+    if option_type == "call":
+        return S * norm.cdf(d1) - K * math.exp(-r * T) * norm.cdf(d2)
+    return K * math.exp(-r * T) * norm.cdf(-d2) - S * norm.cdf(-d1)
+
+
 def days_to_years(days: int) -> float:
     return days / 365.0
