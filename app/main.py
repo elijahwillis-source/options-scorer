@@ -1,10 +1,12 @@
+import urllib.error
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .data import get_option_chain
+from .llm import explain_contract
 from .scoring import score_contracts
 
 app = FastAPI(title="Options Scorer")
@@ -60,3 +62,21 @@ def recommend(
         "disclaimer": DISCLAIMER,
         "results": results,
     }
+
+
+@app.post("/api/explain")
+def explain(contract: dict = Body(...)):
+    try:
+        text = explain_contract(contract)
+    except urllib.error.URLError:
+        raise HTTPException(
+            status_code=503,
+            detail="Local LLM unreachable — is Ollama running? (ollama serve)",
+        )
+    except KeyError as e:
+        raise HTTPException(status_code=400, detail=f"Contract payload missing field: {e}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Explain failed: {e}")
+    if not text:
+        raise HTTPException(status_code=502, detail="Local LLM returned an empty response")
+    return {"explanation": text, "disclaimer": DISCLAIMER}

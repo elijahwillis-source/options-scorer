@@ -50,6 +50,16 @@
   .grid div span { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; margin-bottom: 2px; }
   .empty, .error { color: var(--muted); font-size: 14px; padding: 20px; text-align: center; }
   .error { color: #e06a6a; }
+  .explain-btn {
+    margin-top: 12px; background: transparent; border: 1px solid var(--border); color: var(--accent);
+    border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .explain-btn:hover { background: rgba(79,140,255,0.08); }
+  .explain-box {
+    margin-top: 12px; font-size: 13px; line-height: 1.5; color: var(--text);
+    background: #0d0f14; border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+  }
+  .explain-box .tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; display: block; }
 </style>
 </head>
 <body>
@@ -96,6 +106,7 @@
 const form = document.getElementById('f');
 const out = document.getElementById('out');
 const goBtn = document.getElementById('go');
+let currentResults = [];
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -127,6 +138,7 @@ form.addEventListener('submit', async (e) => {
 });
 
 function render(data) {
+  currentResults = data.results;
   let html = `<div class="disclaimer">${data.disclaimer}</div>`;
   html += `<div class="meta">${data.ticker} — budget allows up to ${data.max_contracts_affordable} contract(s) at $${data.per_contract_budget}/contract</div>`;
 
@@ -134,9 +146,9 @@ function render(data) {
     html += '<div class="empty">No contracts matched these filters. Try widening the day range or per-contract budget.</div>';
   }
 
-  for (const r of data.results) {
+  data.results.forEach((r, i) => {
     html += `
-      <div class="card">
+      <div class="card" id="card-${i}">
         <div class="card-top">
           <div>
             <span class="badge ${r.type}">${r.type}</span>
@@ -148,6 +160,8 @@ function render(data) {
           </div>
         </div>
         <div class="grid">
+          <div><span>Breakeven</span>$${r.breakeven}</div>
+          <div><span>Move needed</span>${r.required_move_pct >= 0 ? '+' : ''}${r.required_move_pct}%</div>
           <div><span>Cost/contract</span>$${r.contract_cost}</div>
           <div><span>Bid / Ask</span>$${r.bid} / $${r.ask}</div>
           <div><span>Underlying</span>$${r.underlying_price}</div>
@@ -158,9 +172,28 @@ function render(data) {
           <div><span>Open Int.</span>${r.open_interest}</div>
           <div><span>~Prob ITM</span>${(r.approx_prob_itm*100).toFixed(0)}%</div>
         </div>
+        <button class="explain-btn" onclick="explainContract(${i})">Explain this (local AI)</button>
+        <div id="explain-${i}"></div>
       </div>`;
-  }
+  });
   out.innerHTML = html;
+}
+
+async function explainContract(i) {
+  const box = document.getElementById(`explain-${i}`);
+  box.innerHTML = '<div class="explain-box">Thinking locally...</div>';
+  try {
+    const res = await fetch('/api/explain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(currentResults[i]),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Explain failed');
+    box.innerHTML = `<div class="explain-box"><span class="tag">Local AI narration — not financial advice</span>${data.explanation}</div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="explain-box" style="color:#e06a6a">${err.message}</div>`;
+  }
 }
 </script>
 </body>

@@ -37,6 +37,7 @@ def get_option_chain(ticker: str, max_expirations: int = 6) -> pd.DataFrame:
             df["expiration"] = exp
             df["days_to_expiry"] = days_to_expiry
             df["underlying_price"] = underlying_price
+            df["ticker"] = ticker
 
         frames.append(calls)
         frames.append(puts)
@@ -47,7 +48,7 @@ def get_option_chain(ticker: str, max_expirations: int = 6) -> pd.DataFrame:
     combined = pd.concat(frames, ignore_index=True)
     combined = combined.rename(columns={"openInterest": "open_interest", "impliedVolatility": "iv"})
     keep = [
-        "contractSymbol", "option_type", "strike", "expiration", "days_to_expiry",
+        "contractSymbol", "ticker", "option_type", "strike", "expiration", "days_to_expiry",
         "underlying_price", "bid", "ask", "lastPrice", "volume", "open_interest", "iv",
     ]
     combined = combined[keep].dropna(subset=["bid", "ask", "iv"])

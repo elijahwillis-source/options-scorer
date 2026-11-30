@@ -82,8 +82,16 @@ def score_contracts(
 
     results = []
     for _, row in work.iterrows():
+        if row["option_type"] == "call":
+            breakeven = row["strike"] + row["ask"]
+            required_move_pct = (breakeven - row["underlying_price"]) / row["underlying_price"]
+        else:
+            breakeven = row["strike"] - row["ask"]
+            required_move_pct = (row["underlying_price"] - breakeven) / row["underlying_price"]
+
         results.append({
             "contract": row["contractSymbol"],
+            "ticker": row["ticker"],
             "type": row["option_type"],
             "strike": round(row["strike"], 2),
             "expiration": row["expiration"],
@@ -102,5 +110,7 @@ def score_contracts(
             "spread_pct": round(row["spread_pct"], 4),
             "score": round(row["score"], 1),
             "approx_prob_itm": round(abs(row["delta"]), 3),
+            "breakeven": round(breakeven, 2),
+            "required_move_pct": round(required_move_pct * 100, 2),
         })
     return results
