@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Options Scorer</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #2a2f3a; --text: #e8eaed;
+    --muted: #9aa3b2; --accent: #4f8cff; --good: #3ecf8e; --warn: #e0a433;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  form {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; margin-bottom: 20px;
+  }
+  label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+  input, select {
+    width: 100%; background: #0d0f14; border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 9px 10px; font-size: 14px;
+  }
+  button {
+    grid-column: 1 / -1; background: var(--accent); color: white; border: none;
+    border-radius: 8px; padding: 11px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { opacity: .9; }
+  button:disabled { opacity: .5; cursor: default; }
+  .disclaimer {
+    font-size: 12px; color: var(--warn); background: rgba(224,164,51,0.08);
+    border: 1px solid rgba(224,164,51,0.3); border-radius: 8px; padding: 10px 12px; margin-bottom: 20px;
+  }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; margin-bottom: 12px; position: relative;
+  }
+  .card-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .card-title { font-size: 16px; font-weight: 600; }
+  .badge { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; padding: 2px 7px; border-radius: 10px; }
+  .badge.call { background: rgba(62,207,142,0.15); color: var(--good); }
+  .badge.put { background: rgba(224,78,78,0.15); color: #e06a6a; }
+  .score { font-size: 20px; font-weight: 700; color: var(--accent); }
+  .score-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; font-size: 13px; }
+  .grid div span { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; margin-bottom: 2px; }
+  .empty, .error { color: var(--muted); font-size: 14px; padding: 20px; text-align: center; }
+  .error { color: #e06a6a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Options Scorer</h1>
+  <div class="sub">Budget-aware screen — ranks affordable contracts by liquidity, spread tightness, and theta cost.</div>
+
+  <form id="f">
+    <div>
+      <label>Ticker</label>
+      <input id="ticker" value="NVDA" required>
+    </div>
+    <div>
+      <label>Total budget ($)</label>
+      <input id="total_budget" type="number" value="500" min="1" step="1" required>
+    </div>
+    <div>
+      <label>Per contract ($)</label>
+      <input id="per_contract_budget" type="number" value="250" min="1" step="1" required>
+    </div>
+    <div>
+      <label>Type</label>
+      <select id="option_type">
+        <option value="">Both</option>
+        <option value="call">Calls</option>
+        <option value="put">Puts</option>
+      </select>
+    </div>
+    <div>
+      <label>Min days</label>
+      <input id="min_days" type="number" value="7" min="0" step="1">
+    </div>
+    <div>
+      <label>Max days</label>
+      <input id="max_days" type="number" value="60" min="1" step="1">
+    </div>
+    <button type="submit" id="go">Find contracts</button>
+  </form>
+
+  <div id="out"></div>
+</div>
+
+<script>
+const form = document.getElementById('f');
+const out = document.getElementById('out');
+const goBtn = document.getElementById('go');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  goBtn.disabled = true;
+  goBtn.textContent = 'Loading...';
+  out.innerHTML = '<div class="empty">Fetching live chain data...</div>';
+
+  const params = new URLSearchParams({
+    ticker: document.getElementById('ticker').value,
+    total_budget: document.getElementById('total_budget').value,
+    per_contract_budget: document.getElementById('per_contract_budget').value,
+    min_days: document.getElementById('min_days').value,
+    max_days: document.getElementById('max_days').value,
+  });
+  const optType = document.getElementById('option_type').value;
+  if (optType) params.set('option_type', optType);
+
+  try {
+    const res = await fetch('/api/recommend?' + params.toString());
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Request failed');
+    render(data);
+  } catch (err) {
+    out.innerHTML = `<div class="error">${err.message}</div>`;
+  } finally {
+    goBtn.disabled = false;
+    goBtn.textContent = 'Find contracts';
+  }
+});
+
+function render(data) {
+  let html = `<div class="disclaimer">${data.disclaimer}</div>`;
+  html += `<div class="meta">${data.ticker} — budget allows up to ${data.max_contracts_affordable} contract(s) at $${data.per_contract_budget}/contract</div>`;
+
+  if (!data.results.length) {
+    html += '<div class="empty">No contracts matched these filters. Try widening the day range or per-contract budget.</div>';
+  }
+
+  for (const r of data.results) {
+    html += `
+      <div class="card">
+        <div class="card-top">
+          <div>
+            <span class="badge ${r.type}">${r.type}</span>
+            <span class="card-title">$${r.strike} strike · exp ${r.expiration} (${r.days_to_expiry}d)</span>
+          </div>
+          <div style="text-align:right">
+            <div class="score">${r.score}</div>
+            <div class="score-label">score /100</div>
+          </div>
+        </div>
+        <div class="grid">
+          <div><span>Cost/contract</span>$${r.contract_cost}</div>
+          <div><span>Bid / Ask</span>$${r.bid} / $${r.ask}</div>
+          <div><span>Underlying</span>$${r.underlying_price}</div>
+          <div><span>IV</span>${(r.implied_volatility*100).toFixed(1)}%</div>
+          <div><span>Delta</span>${r.delta}</div>
+          <div><span>Theta/day</span>${r.theta}</div>
+          <div><span>Volume</span>${r.volume}</div>
+          <div><span>Open Int.</span>${r.open_interest}</div>
+          <div><span>~Prob ITM</span>${(r.approx_prob_itm*100).toFixed(0)}%</div>
+        </div>
+      </div>`;
+  }
+  out.innerHTML = html;
+}
+</script>
+</body>
+</html>

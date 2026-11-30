@@ -1,0 +1,62 @@
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from .data import get_option_chain
+from .scoring import score_contracts
+
+app = FastAPI(title="Options Scorer")
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+DISCLAIMER = (
+    "Heuristic screen only (liquidity, spread, theta cost) — not financial advice, "
+    "not a predictive or profitability model. Not a licensed advisor."
+)
+
+
+@app.get("/")
+def index():
+    return FileResponse(str(STATIC_DIR / "index.html"))
+
+
+@app.get("/api/recommend")
+def recommend(
+    ticker: str = Query(..., min_length=1, max_length=10),
+    total_budget: float = Query(..., gt=0),
+    per_contract_budget: float = Query(..., gt=0),
+    option_type: str | None = Query(None, pattern="^(call|put)$"),
+    min_days: int = Query(7, ge=0),
+    max_days: int = Query(60, ge=1),
+):
+    ticker = ticker.strip().upper()
+    try:
+        df = get_option_chain(ticker)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not fetch data for {ticker}: {e}")
+
+    if df.empty:
+        raise HTTPException(status_code=404, detail=f"No options data found for {ticker}")
+
+    per_contract_budget = min(per_contract_budget, total_budget)
+    results = score_contracts(
+        df,
+        per_contract_budget=per_contract_budget,
+        option_type=option_type,
+        min_days=min_days,
+        max_days=max_days,
+    )
+
+    max_contracts = int(total_budget // per_contract_budget) if per_contract_budget else 0
+
+    return {
+        "ticker": ticker,
+        "total_budget": total_budget,
+        "per_contract_budget": per_contract_budget,
+        "max_contracts_affordable": max_contracts,
+        "disclaimer": DISCLAIMER,
+        "results": results,
+    }
