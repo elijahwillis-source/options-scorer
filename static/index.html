@@ -241,7 +241,9 @@ function render(data) {
           <div><span>~Prob ITM</span>${(r.approx_prob_itm*100).toFixed(0)}%</div>
         </div>
         <button class="explain-btn" onclick="explainContract(${i})">Explain this (local AI)</button>
+        <button class="explain-btn" onclick="backtestCard(${i})">Backtest this rule</button>
         <div id="explain-${i}"></div>
+        <div id="btc-${i}"></div>
       </div>`;
   });
   out.innerHTML = html;
@@ -294,7 +296,8 @@ bf.addEventListener('submit', async (e) => {
   }
 });
 
-function renderBacktest(d) {
+function renderBacktest(d, target) {
+  target = target || btOut;
   const winColor = d.win_rate_pct >= 50 ? 'var(--good)' : '#e06a6a';
   let html = `
     <div class="disclaimer">${d.methodology}</div>
@@ -318,7 +321,35 @@ function renderBacktest(d) {
         </tr>`).join('')}
       </tbody>
     </table>`;
-  btOut.innerHTML = html;
+  target.innerHTML = html;
+}
+
+async function backtestCard(i) {
+  const r = currentResults[i];
+  const box = document.getElementById(`btc-${i}`);
+  const moneyness = r.type === 'call'
+    ? (r.strike - r.underlying_price) / r.underlying_price
+    : (r.underlying_price - r.strike) / r.underlying_price;
+
+  box.innerHTML = '<div class="explain-box">Running historical simulation for a ~'
+    + (moneyness * 100).toFixed(0) + '% OTM, ' + r.days_to_expiry + 'd rule...</div>';
+
+  const params = new URLSearchParams({
+    ticker: r.ticker,
+    option_type: r.type,
+    moneyness_pct: Math.max(0, Math.min(0.5, Math.abs(moneyness))).toString(),
+    dte: Math.max(1, r.days_to_expiry).toString(),
+    lookback_years: '3',
+  });
+
+  try {
+    const res = await fetch('/api/backtest?' + params.toString());
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Backtest failed');
+    renderBacktest(data, box);
+  } catch (err) {
+    box.innerHTML = `<div class="explain-box" style="color:#e06a6a">${err.message}</div>`;
+  }
 }
 </script>
 </body>
