@@ -50,6 +50,13 @@
   .grid div span { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; margin-bottom: 2px; }
   .empty, .error { color: var(--muted); font-size: 14px; padding: 20px; text-align: center; }
   .error { color: #e06a6a; }
+  .ticker-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: white; }
   .explain-btn {
     margin-top: 12px; background: transparent; border: 1px solid var(--border); color: var(--accent);
     border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -66,6 +73,8 @@
 <div class="wrap">
   <h1>Options Scorer</h1>
   <div class="sub">Budget-aware screen — ranks affordable contracts by liquidity, spread tightness, and theta cost.</div>
+
+  <div class="ticker-chips" id="chips"></div>
 
   <form id="f">
     <div>
@@ -106,7 +115,25 @@
 const form = document.getElementById('f');
 const out = document.getElementById('out');
 const goBtn = document.getElementById('go');
+const tickerInput = document.getElementById('ticker');
 let currentResults = [];
+
+const POPULAR_TICKERS = ['SPY', 'QQQ', 'AAPL', 'NVDA', 'TSLA', 'AMD', 'MSFT', 'AMZN', 'META', 'GOOGL'];
+const chipsEl = document.getElementById('chips');
+chipsEl.innerHTML = POPULAR_TICKERS.map(t => `<div class="chip" data-t="${t}">${t}</div>`).join('');
+function refreshActiveChip() {
+  const val = tickerInput.value.trim().toUpperCase();
+  chipsEl.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.t === val));
+}
+chipsEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  tickerInput.value = chip.dataset.t;
+  refreshActiveChip();
+  form.requestSubmit();
+});
+tickerInput.addEventListener('input', refreshActiveChip);
+refreshActiveChip();
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
