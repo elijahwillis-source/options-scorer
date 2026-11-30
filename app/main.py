@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .backtest import backtest_strategy
 from .data import get_option_chain
-from .llm import explain_contract
+from .llm import explain_backtest, explain_contract
 from .scoring import score_contracts
 
 app = FastAPI(title="Options Scorer")
@@ -104,3 +104,21 @@ def backtest(
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Backtest failed: {e}")
     return result
+
+
+@app.post("/api/explain-backtest")
+def explain_backtest_route(summary: dict = Body(...)):
+    try:
+        text = explain_backtest(summary)
+    except urllib.error.URLError:
+        raise HTTPException(
+            status_code=503,
+            detail="Local LLM unreachable — is Ollama running? (ollama serve)",
+        )
+    except KeyError as e:
+        raise HTTPException(status_code=400, detail=f"Backtest payload missing field: {e}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Explain failed: {e}")
+    if not text:
+        raise HTTPException(status_code=502, detail="Local LLM returned an empty response")
+    return {"explanation": text, "disclaimer": DISCLAIMER}

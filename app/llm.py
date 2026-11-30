@@ -35,8 +35,28 @@ Liquidity/spread/theta-cost score: {score}/100
 """
 
 
-def explain_contract(contract: dict) -> str:
-    prompt = PROMPT_TEMPLATE.format(**contract)
+BACKTEST_PROMPT_TEMPLATE = """You are narrating summary statistics from a synthetic options backtest. \
+You did not compute any of these numbers and must not invent new ones. Explain in plain English, in \
+120-170 words, what these results mean for someone deciding whether this mechanical rule has historically \
+worked. If the average P&L and median P&L differ a lot, explicitly explain why that gap exists (a few \
+rare huge winners can drag the average up even when most individual trades lose) and what that implies \
+about what a single trade is actually likely to feel like. Mention the win rate concretely. End with one \
+sentence noting this is a model-based simulation, not real option market history, and not financial advice.
+
+Backtest data:
+Ticker: {ticker}
+Rule: buy {moneyness_display}% out-of-the-money {option_type}s, {dte} days to expiry, held to expiration
+Lookback period: {lookback_years} years
+Number of simulated trades: {num_trades}
+Win rate: {win_rate_pct}%
+Average P&L per trade: {avg_pnl_pct}%
+Median P&L per trade: {median_pnl_pct}%
+Best trade: {best_pnl_pct}%
+Worst trade: {worst_pnl_pct}%
+"""
+
+
+def _call_ollama(prompt: str) -> str:
     payload = {"model": MODEL, "prompt": prompt, "stream": False}
     req = urllib.request.Request(
         OLLAMA_URL,
@@ -47,3 +67,13 @@ def explain_contract(contract: dict) -> str:
     with urllib.request.urlopen(req, timeout=60) as resp:
         body = json.loads(resp.read().decode("utf-8"))
     return body.get("response", "").strip()
+
+
+def explain_contract(contract: dict) -> str:
+    return _call_ollama(PROMPT_TEMPLATE.format(**contract))
+
+
+def explain_backtest(summary: dict) -> str:
+    data = dict(summary)
+    data["moneyness_display"] = round(data["moneyness_pct"] * 100, 1)
+    return _call_ollama(BACKTEST_PROMPT_TEMPLATE.format(**data))

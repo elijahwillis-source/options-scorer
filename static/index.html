@@ -296,8 +296,13 @@ bf.addEventListener('submit', async (e) => {
   }
 });
 
+let backtestSummaries = {};
+let btSummaryCounter = 0;
+
 function renderBacktest(d, target) {
   target = target || btOut;
+  const bid = 'bts-' + (btSummaryCounter++);
+  backtestSummaries[bid] = d;
   const winColor = d.win_rate_pct >= 50 ? 'var(--good)' : '#e06a6a';
   let html = `
     <div class="disclaimer">${d.methodology}</div>
@@ -312,6 +317,8 @@ function renderBacktest(d, target) {
       <div><span>Best trade</span>${d.best_pnl_pct}%</div>
       <div><span>Worst trade</span>${d.worst_pnl_pct}%</div>
     </div>
+    <button class="explain-btn" onclick="explainBacktest('${bid}')">Explain these results (local AI)</button>
+    <div id="explain-${bid}"></div>
     <table class="bt-trades">
       <thead><tr><th>Entry</th><th>Exit</th><th>Entry $</th><th>Strike</th><th>Exit $</th><th>Premium</th><th>P&L%</th></tr></thead>
       <tbody>
@@ -322,6 +329,23 @@ function renderBacktest(d, target) {
       </tbody>
     </table>`;
   target.innerHTML = html;
+}
+
+async function explainBacktest(bid) {
+  const box = document.getElementById(`explain-${bid}`);
+  box.innerHTML = '<div class="explain-box">Thinking locally...</div>';
+  try {
+    const res = await fetch('/api/explain-backtest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(backtestSummaries[bid]),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Explain failed');
+    box.innerHTML = `<div class="explain-box"><span class="tag">Local AI narration — not financial advice</span>${data.explanation}</div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="explain-box" style="color:#e06a6a">${err.message}</div>`;
+  }
 }
 
 async function backtestCard(i) {
